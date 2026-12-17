@@ -33,13 +33,10 @@ jobs:
             echo "Sem docs/exemplos_gravados.json. Rode scripts/gravar_exemplos.py e envie o arquivo."
           fi
 
-  publicar:
+  montar:
     needs: verificar
     if: needs.verificar.outputs.tem_gravacao == 'sim'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.publicacao.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -54,5 +51,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+
+  # A publicação fica num job separado, como no modelo do GitHub. No mesmo job, o
+  # deploy-pages procurava o site menos de 1 segundo depois do envio e não achava
+  # (17/12/2026, três vezes seguidas).
+  publicar:
+    needs: montar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publicacao.outputs.page_url }}
+    steps:
       - id: publicacao
         uses: actions/deploy-pages@v5
