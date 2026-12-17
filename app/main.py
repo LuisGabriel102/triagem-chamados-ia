@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app import banco
 from app.atendimento import ResultadoAtendimento, ServicoAtendimento, criar_atendimento
-from app.config import Configuracao
+from app.config import CREDENCIAL_DO_PROVEDOR, Configuracao
 from app.esquemas import (
     AtendimentoDemo,
     AtendimentoDemoEntrada,
@@ -440,8 +440,10 @@ def criar_app(
             except Exception:
                 log.exception("Atendimento desligado: não deu para montar a busca e o agente.")
         if not app.state.servico.ia_configurada:
-            falta = "GOOGLE_CLOUD_PROJECT" if cfg.provedor_ia == "gemini" else "ANTHROPIC_API_KEY"
-            log.warning("%s vazia: os chamados serão classificados só por regras.", falta)
+            log.warning(
+                "Falta %s no .env: os chamados serão classificados só por regras.",
+                CREDENCIAL_DO_PROVEDOR[cfg.provedor_ia],
+            )
         if not (cfg.chave_api_app and cfg.chave_api_app.get_secret_value()):
             log.warning("CHAVE_API_APP vazia: a API está aberta. Use assim só no seu computador.")
         yield

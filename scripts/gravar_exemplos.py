@@ -14,7 +14,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
-from app.config import Configuracao  # noqa: E402
+from app.config import CREDENCIAL_DO_PROVEDOR, Configuracao  # noqa: E402
 from app.servico import criar_servico  # noqa: E402
 from app.site_estatico import ErroDeGravacao, carregar_exemplos, gravar_exemplos  # noqa: E402
 
@@ -25,8 +25,8 @@ def main() -> int:
     config = Configuracao()
     servico = criar_servico(config)
     if not servico.ia_configurada:
-        falta = "GOOGLE_CLOUD_PROJECT" if config.provedor_ia == "gemini" else "ANTHROPIC_API_KEY"
-        print(f"A IA não está configurada. Coloque o {falta} no .env e rode de novo.")
+        falta = CREDENCIAL_DO_PROVEDOR[config.provedor_ia]
+        print(f"A IA não está configurada. Coloque {falta} no .env e rode de novo.")
         return 1
     try:
         gravacao = gravar_exemplos(servico, carregar_exemplos())

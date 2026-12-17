@@ -12,7 +12,7 @@ A segunda parte, o [Atendimento com IA](#atendimento-com-ia), responde o lojista
 
 ![Página de demonstração: o chamado vira uma ficha de triagem com a cor da prioridade e os dados pessoais escondidos por tarjas](docs/demo.png)
 
-**Tecnologias:** Python 3.12 · FastAPI · Claude (API da Anthropic) · Gemini (Vertex AI, Google Cloud) · embeddings do Gemini · BM25 · PostgreSQL · SQLAlchemy · Pydantic · Docker · GitHub Actions · pytest
+**Tecnologias:** Python 3.12 · FastAPI · Claude (API da Anthropic) · Gemini (Vertex AI, Google Cloud) · Azure OpenAI (Microsoft Foundry, login pelo Entra ID) · embeddings do Gemini · BM25 · PostgreSQL · SQLAlchemy · Pydantic · Docker · GitHub Actions · pytest
 
 ## O problema
 
@@ -31,7 +31,7 @@ Para cada chamado, a API:
 ```mermaid
 flowchart LR
     A["Chamado do cliente"] --> B["Mascaramento LGPD"]
-    B --> C["Claude ou Gemini<br/>classifica em formato fixo"]
+    B --> C["Claude, Gemini ou Azure OpenAI<br/>classifica em formato fixo"]
     C --> D{"A IA<br/>respondeu?"}
     D -- sim --> E["Conferência da resposta"]
     D -- não --> F["Plano B por regras"]
@@ -102,9 +102,9 @@ Quando `CHAVE_API_APP` está configurada, as rotas de chamados, de atendimento e
 
 **A IA não recebe CPF, CNPJ, cartão, e-mail nem telefone.** O texto passa pelo mascaramento antes de sair do servidor. Os formatos comuns são sempre escondidos, inclusive o CNPJ com letras, o celular com o 9 separado e o cartão com a validade logo depois. Número sem pontuação passa por uma conferência antes: dígito verificador para CPF e CNPJ, algoritmo de Luhn para cartão e DDD para telefone. Assim um número de protocolo não é apagado por engano. Perto das palavras "CPF", "cartão" ou "telefone", o número é escondido mesmo com dígito errado, porque cliente digita errado. O banco guarda só a versão mascarada, os logs não guardam o texto e o erro 422 não devolve o que foi enviado. Os formatos cobertos estão em `tests/test_mascaramento.py`. **RG, endereço e nome** são escondidos por regras de contexto: o RG perto da palavra "RG" ou "identidade" (ou no formato 12.345.678-9), a rua ou avenida com o número da casa, e o nome depois de "meu nome é", "me chamo", "aqui é o/a", "sou o/a" e "atenciosamente". Passadas em 1.095 textos do repositório (perguntas, artigos e respostas guardadas), as regras acharam 2 nomes de verdade e nenhum falso, depois de corrigir 3 casos (`tests/test_mascaramento_contexto.py`). Foram escolhidas regras, e não um modelo de reconhecimento de entidades, porque o modelo pesa centenas de megabytes na imagem e erra em texto de chat sem maiúscula. **Limite conhecido:** um nome solto no meio da frase ("a Joana pediu") passa, e o CEP sozinho fica, porque aponta uma região, não uma pessoa.
 
-**A IA responde sempre no mesmo formato.** No Claude, a chamada usa *tool use* em modo estrito, com a ferramenta obrigatória. No Gemini, a resposta vem em JSON preso a um esquema (saída estruturada), que sai da mesma definição. Nos dois, a resposta tem os mesmos 8 campos e valores da lista, e o Pydantic confere de novo antes de usar.
+**A IA responde sempre no mesmo formato.** No Claude, a chamada usa *tool use* em modo estrito, com a ferramenta obrigatória. No Gemini e no Azure OpenAI, a resposta vem em JSON preso a um esquema (saída estruturada; no Azure, em modo estrito), que sai da mesma definição. Nos três, a resposta tem os mesmos 8 campos e valores da lista, e o Pydantic confere de novo antes de usar.
 
-**Dois provedores, as mesmas regras.** O Claude, da Anthropic (padrão), e o Gemini, no Vertex AI do Google Cloud, recebem o mesmo prompt, palavra por palavra, menos a frase que diz como responder. A resposta dos dois passa pelas mesmas conferências e pelo mesmo plano B. Trocar de provedor é uma linha no `.env`, e a avaliação mede os dois no mesmo gabarito. O Gemini não usa chave de API: vale o login do Google Cloud.
+**Três provedores, as mesmas regras.** O Claude, da Anthropic (padrão), o Gemini, no Vertex AI do Google Cloud, e o Azure OpenAI, implantado no Microsoft Foundry, recebem o mesmo prompt, palavra por palavra, menos a frase que diz como responder. Nenhum recebe ajuste de temperatura. A resposta dos três passa pelas mesmas conferências e pelo mesmo plano B. Trocar de provedor é uma linha no `.env`, e a avaliação mede os três no mesmo gabarito. O Gemini e o Azure não usam chave de API: vale o login do Google Cloud (`gcloud`) e o do Microsoft Entra ID (`az login`). No Azure, o pedido sai com um token do Entra ID, que vence sozinho em pouco tempo, e a conta só chama o modelo se tiver o papel *Cognitive Services OpenAI User* no recurso.
 
 **Se a IA falhar, o atendimento não para.** Queda de rede, limite de uso ou resposta fora do formato acionam o plano B por palavras-chave. O chamado é classificado do mesmo jeito e vai para revisão humana.
 
@@ -118,7 +118,7 @@ Quando `CHAVE_API_APP` está configurada, as rotas de chamados, de atendimento e
 
 **A demonstração custa zero.** No GitHub Pages, a página mostra respostas reais da IA, gravadas uma vez para 6 exemplos, por menos de 1 centavo de dólar. Cada visita custa zero, porque nenhuma chamada à IA acontece e nada é gravado. Quem roda a API num servidor tem a mesma página ao vivo, numa rota aberta que não grava nada, com limite de 10 testes por pessoa por hora e 200 por dia. O atendimento da página tem o mesmo limite, com a conta separada. A página não carrega nada de fora (nem fonte) e tem política de segurança de conteúdo. Tudo o que vem da IA entra na tela como texto, nunca como código.
 
-**Modelo pequeno de propósito.** Classificar texto curto não precisa do modelo mais caro. O padrão é o Claude Haiku 5.5; no Gemini, o 3.5 Flash-Lite, com pouco raciocínio. O modelo muda no `.env`. O preço de cada modelo do Gemini fica numa tabela no código (`app/precos.py`), com a fonte e a data, então o custo de cada chamado sai certo sem configurar nada.
+**Modelo pequeno de propósito.** Classificar texto curto não precisa do modelo mais caro. O padrão é o Claude Haiku 5.5; no Gemini, o 3.5 Flash-Lite, com pouco raciocínio. No Azure, vale o modelo implantado no Foundry, também com pouco raciocínio. O modelo muda no `.env`. O preço de cada modelo do Gemini e do Azure fica numa tabela no código (`app/precos.py`), com a fonte e a data, então o custo de cada chamado sai certo sem configurar nada. No Azure, o nome da implantação é livre, então o `.env` diz qual modelo roda nela (`MODELO_AZURE`). Se a resposta do Azure vier de outro modelo, o log avisa que o custo está saindo com o preço errado.
 
 ## Avaliação
 
@@ -154,8 +154,14 @@ python -m avaliacao.avaliar --modo ia       # Claude: precisa de ANTHROPIC_API_K
 python -m avaliacao.avaliar --modo ia --provedor gemini
 python -m avaliacao.avaliar --modo ia --provedor gemini --modelo gemini-3.8-flash
 
+# Azure OpenAI: precisa de AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_DEPLOYMENT e MODELO_AZURE
+# no .env e do login do Entra ID (az login)
+python -m avaliacao.avaliar --modo ia --provedor azure
+
 python -m avaliacao.comparar                # junta tudo em resultados/comparacao.md
 ```
+
+A comparação tem uma linha por medida e uma coluna por modelo, na ordem Claude, Gemini e Azure.
 
 Com IA, o primeiro chamado vai sozinho. Se ele falhar (login, projeto, modelo), a avaliação para ali, antes de gastar com os outros 39.
 
@@ -261,6 +267,17 @@ gcloud auth application-default set-quota-project SEU_PROJETO
 
 No `.env`: `PROVEDOR_IA=gemini` e `GOOGLE_CLOUD_PROJECT=SEU_PROJETO`. Para só avaliar, basta o `GOOGLE_CLOUD_PROJECT` e o `--provedor gemini`.
 
+**Com o Azure OpenAI no Microsoft Foundry.** Implante um modelo no Foundry e anote o endereço do recurso e o nome da implantação. O login fica no seu computador, sem chave em arquivo. A sua conta precisa do papel *Cognitive Services OpenAI User* no recurso (a permissão leva até 5 minutos para valer):
+
+```bash
+az login
+az role assignment create --role "Cognitive Services OpenAI User" \
+  --assignee "$(az ad signed-in-user show --query id -o tsv)" \
+  --scope "$(az cognitiveservices account show --name SEU_RECURSO --resource-group SEU_GRUPO --query id -o tsv)"
+```
+
+No `.env`: `PROVEDOR_IA=azure`, `AZURE_OPENAI_ENDPOINT=https://SEU_RECURSO.openai.azure.com`, `AZURE_OPENAI_DEPLOYMENT=` com o nome da implantação e `MODELO_AZURE=` com o modelo que roda nela (por exemplo, `gpt-6-luna`). Se a implantação for Data Zone ou Regional, ponha também `TIPO_IMPLANTACAO_AZURE`, porque o preço muda. Num modelo sem raciocínio, como o `gpt-4.1-mini`, use `RACIOCINIO_AZURE=padrao`. Para só avaliar, bastam essas variáveis e o `--provedor azure`. Num servidor sem `az login`, o mesmo código usa a identidade gerenciada ou as variáveis de uma entidade de serviço (`AZURE_CLIENT_ID` e as outras), que ficam no ambiente do servidor, nunca no Git.
+
 **Testes:**
 
 ```bash
@@ -268,7 +285,7 @@ pytest
 ruff check .
 ```
 
-Os testes não chamam a API real: clientes falsos imitam a Anthropic e o Google, inclusive quedas, falta de login e respostas fora do formato. **A busca tem trava de regressão** (`tests/test_busca_regressao.py`): a cada envio, ela é medida nas 48 perguntas com gabarito, por palavras e por sentido, e o teste falha se piorar. A busca por sentido roda sem chave, com os vetores das perguntas guardados uma vez (`avaliacao/vetores_guardados.py`). No GitHub Actions, os testes rodam no SQLite e no PostgreSQL 17, e a imagem Docker é montada a cada envio. Outro fluxo publica a página no GitHub Pages.
+Os testes não chamam a API real: clientes falsos imitam a Anthropic, o Google e o Azure, inclusive quedas, falta de login e respostas fora do formato. No Azure, alguns testes passam pelo SDK de verdade com a rede e a credencial de mentira, para conferir que o pedido sai só com o token do Entra ID, mesmo com uma chave no ambiente. **A busca tem trava de regressão** (`tests/test_busca_regressao.py`): a cada envio, ela é medida nas 48 perguntas com gabarito, por palavras e por sentido, e o teste falha se piorar. A busca por sentido roda sem chave, com os vetores das perguntas guardados uma vez (`avaliacao/vetores_guardados.py`). No GitHub Actions, os testes rodam no SQLite e no PostgreSQL 17, e a imagem Docker é montada a cada envio. Outro fluxo publica a página no GitHub Pages.
 
 ## Estrutura
 
@@ -277,8 +294,9 @@ app/
   main.py            rotas da API, página de demonstração e chave de acesso
   servico.py         o fluxo: mascarar, classificar, conferir e decidir
   mascaramento.py    CPF, CNPJ, cartão, e-mail, telefone, RG, endereço e nome de quem se apresenta (LGPD)
-  classificador.py   chamada ao Claude com formato estrito, e o prompt dos dois
+  classificador.py   chamada ao Claude com formato estrito, e o prompt dos três
   classificador_gemini.py  chamada ao Gemini no Vertex AI com saída estruturada
+  classificador_azure.py   chamada ao Azure OpenAI (Microsoft Foundry) com saída estruturada estrita
   precos.py          preço de cada modelo, para o custo de cada chamado
   regras.py          plano B por palavras-chave
   banco.py           tabela e consultas (SQLAlchemy)
