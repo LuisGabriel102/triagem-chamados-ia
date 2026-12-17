@@ -4,9 +4,11 @@ Uso:
     python -m avaliacao.avaliar --modo regras   # plano B, sem IA, roda em qualquer lugar
     python -m avaliacao.avaliar --modo ia       # a IA do .env (PROVEDOR_IA)
     python -m avaliacao.avaliar --modo ia --provedor gemini --modelo gemini-3.8-flash
+    python -m avaliacao.avaliar --modo ia --provedor azure   # a implantação do .env
 
 O relatório aparece na tela e fica salvo em avaliacao/resultados/: `ia.md` para o Claude
-e `ia_<modelo>.md` para o Gemini. Para juntar tudo numa tabela: python -m avaliacao.comparar
+e `ia_<modelo>.md` para o Gemini e o Azure. Para juntar tudo numa tabela:
+python -m avaliacao.comparar
 """
 
 import argparse
@@ -20,7 +22,7 @@ from typing import Any
 
 from app.config import Configuracao
 from app.esquemas import Canal
-from app.precos import PRECOS_GEMINI, Precos, precos_do_provedor
+from app.precos import Precos, modelo_com_preco, precos_do_provedor
 from app.servico import ServicoTriagem, criar_servico
 
 PASTA = Path(__file__).parent
@@ -33,12 +35,20 @@ NOMES = {
     "sentimento": "sentimento",
     "numero_pedido": "número do pedido",
 }
-NOME_DO_PROVEDOR = {"anthropic": "Claude, da Anthropic", "gemini": "Gemini, no Vertex AI"}
+NOME_DO_PROVEDOR = {
+    "anthropic": "Claude, da Anthropic",
+    "gemini": "Gemini, no Vertex AI",
+    "azure": "Azure OpenAI, no Microsoft Foundry",
+}
 SEM_IA = {
     "anthropic": "Defina ANTHROPIC_API_KEY no arquivo .env para avaliar a IA.",
     "gemini": "Defina GOOGLE_CLOUD_PROJECT no arquivo .env para avaliar o Gemini "
     "(e faça o login: gcloud auth application-default login).",
+    "azure": "Defina AZURE_OPENAI_ENDPOINT e AZURE_OPENAI_DEPLOYMENT no arquivo .env para "
+    "avaliar o Azure (e faça o login: az login).",
 }
+# O nome do modelo que o preço procura, para a mensagem de "sem preço".
+VARIAVEL_DO_MODELO = {"gemini": "MODELO_GEMINI", "azure": "MODELO_AZURE"}
 
 
 def carregar_chamados(caminho: Path = ARQUIVO_CHAMADOS) -> list[dict[str, Any]]:
@@ -211,9 +221,10 @@ def relatorio(
 
 
 def nome_do_arquivo(modo: str, config: Configuracao | None) -> str:
-    """`regras` e `ia` (Claude) como sempre; o Gemini ganha um arquivo por modelo."""
-    if modo == "ia" and config is not None and config.provedor_ia == "gemini":
-        return f"ia_{config.modelo_gemini}"
+    """`regras` e `ia` (Claude) como sempre; o Gemini e o Azure ganham um arquivo por modelo."""
+    if modo == "ia" and config is not None and config.provedor_ia in ("gemini", "azure"):
+        modelo, _ = modelo_com_preco(config)
+        return f"ia_{modelo}"
     return modo
 
 
@@ -221,9 +232,13 @@ def main(argumentos: list[str] | None = None) -> int:
     leitor = argparse.ArgumentParser(description="Mede o acerto da triagem com o gabarito.")
     leitor.add_argument("--modo", choices=("regras", "ia"), default="regras")
     leitor.add_argument(
-        "--provedor", choices=("anthropic", "gemini"), help="padrão: PROVEDOR_IA do .env"
+        "--provedor", choices=tuple(NOME_DO_PROVEDOR), help="padrão: PROVEDOR_IA do .env"
     )
-    leitor.add_argument("--modelo", help="troca o modelo do provedor (ex.: gemini-3.8-flash)")
+    leitor.add_argument(
+        "--modelo",
+        help="troca o modelo do Claude ou do Gemini (ex.: gemini-3.8-flash). "
+        "No Azure, o modelo é o da implantação do .env",
+    )
     leitor.add_argument("--saida", type=Path, default=PASTA_RESULTADOS)
     args = leitor.parse_args(argumentos)
 
@@ -233,16 +248,26 @@ def main(argumentos: list[str] | None = None) -> int:
         config = Configuracao()
         provedor = args.provedor or config.provedor_ia
         ajustes: dict[str, str] = {"provedor_ia": provedor}
+        if args.modelo and provedor == "azure":
+            print(
+                "No Azure, o modelo é o da implantação: troque AZURE_OPENAI_DEPLOYMENT e "
+                "MODELO_AZURE no .env, sem --modelo.",
+                file=sys.stderr,
+            )
+            return 1
         if args.modelo:
             ajustes["modelo_gemini" if provedor == "gemini" else "modelo_llm"] = args.modelo
         config = config.model_copy(update=ajustes)
         precos = precos_do_provedor(config)
         if not precos.conhecido:
-            print(
-                f"O modelo {config.modelo_gemini} não está na tabela de preços (app/precos.py). "
-                f"Modelos com preço: {', '.join(PRECOS_GEMINI)}.",
-                file=sys.stderr,
+            modelo, tabela = modelo_com_preco(config)
+            variavel = VARIAVEL_DO_MODELO[provedor]
+            inicio = (
+                f"O modelo {modelo} não está na tabela de preços (app/precos.py)."
+                if modelo
+                else f"Defina {variavel} no .env: o modelo que roda na implantação."
             )
+            print(f"{inicio} Modelos com preço: {', '.join(tabela)}.", file=sys.stderr)
             return 1
         servico = criar_servico(config)
         if not servico.ia_configurada:

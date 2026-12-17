@@ -24,12 +24,17 @@ from app.esquemas import (
     TriagemDemo,
 )
 from app.mascaramento import mascarar
-from app.precos import CACHE_ESCRITA_CLAUDE, CACHE_LEITURA_CLAUDE, precos_do_provedor
+from app.precos import (
+    CACHE_ESCRITA_CLAUDE,
+    CACHE_LEITURA_CLAUDE,
+    modelo_com_preco,
+    precos_do_provedor,
+)
 from app.regras import classificar_por_regras
 
 log = logging.getLogger(__name__)
 
-# Padrão do Claude. O Gemini usa outros valores (app/precos.py).
+# Padrão do Claude. O Gemini e o Azure usam outros valores (app/precos.py).
 MULTIPLICADOR_CACHE_ESCRITA = CACHE_ESCRITA_CLAUDE
 MULTIPLICADOR_CACHE_LEITURA = CACHE_LEITURA_CLAUDE
 
@@ -230,10 +235,11 @@ def criar_servico(
 ) -> ServicoTriagem:
     """Monta o serviço com a IA e o preço do provedor escolhido na configuração."""
     precos = precos_do_provedor(config)
-    if config.provedor_ia == "gemini" and not precos.conhecido:
+    if not precos.conhecido:
+        modelo, _ = modelo_com_preco(config)
         log.warning(
-            "O modelo %s não está na tabela de preços (app/precos.py): o custo vai sair zero.",
-            config.modelo_gemini,
+            "O modelo %r não está na tabela de preços (app/precos.py): o custo vai sair zero.",
+            modelo,
         )
     return ServicoTriagem(
         classificador=criar_classificador(config, negocio, raciocinio),

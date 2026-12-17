@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "triagem-chamados-ia"
 version = "0.1.0"
-description = "API que faz a triagem de chamados de atendimento com IA (Claude ou Gemini no Vertex AI), com mascaramento de dados pessoais (LGPD), plano B por regras e avaliação com gabarito."
+description = "API que faz a triagem de chamados de atendimento com IA (Claude, Gemini no Vertex AI ou Azure OpenAI no Microsoft Foundry), com mascaramento de dados pessoais (LGPD), plano B por regras e avaliação com gabarito."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
@@ -14,6 +14,8 @@ dependencies = [
     "anthropic>=2.4,<3",
     "google-genai>=3.1,<4",
     "httpx2>=2.16",
+    "openai>=3.72,<4",
+    "azure-identity>=1.27,<2",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "sqlalchemy>=2.0.36",

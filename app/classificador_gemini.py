@@ -27,7 +27,7 @@ from app.classificador import (
     ResultadoIA,
     Uso,
     montar_mensagem,
-    montar_prompt_sistema_gemini,
+    montar_prompt_sistema_json,
 )
 from app.config import Configuracao
 from app.esquemas import Triagem
@@ -100,7 +100,7 @@ class ClassificadorGemini:
         # O limite de saída inclui o raciocínio; por isso é maior que o do Claude.
         self._max_tokens = max_tokens
         self._configuracao = types.GenerateContentConfig(
-            system_instruction=montar_prompt_sistema_gemini(negocio),
+            system_instruction=montar_prompt_sistema_json(negocio),
             response_mime_type="application/json",
             response_schema=ESQUEMA_GEMINI,
             max_output_tokens=max_tokens,

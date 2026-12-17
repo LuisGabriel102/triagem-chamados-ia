@@ -5,12 +5,20 @@ from typing import Literal
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# O que precisa estar no .env para a IA de cada provedor ligar.
+CREDENCIAL_DO_PROVEDOR = {
+    "anthropic": "ANTHROPIC_API_KEY",
+    "gemini": "GOOGLE_CLOUD_PROJECT",
+    "azure": "AZURE_OPENAI_ENDPOINT e AZURE_OPENAI_DEPLOYMENT",
+}
+
 
 class Configuracao(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    # Qual IA classifica: o Claude, da Anthropic (padrão), ou o Gemini, do Google, no Vertex AI.
-    provedor_ia: Literal["anthropic", "gemini"] = "anthropic"
+    # Qual IA classifica: o Claude, da Anthropic (padrão), o Gemini, do Google, no Vertex AI, ou
+    # o Azure OpenAI, implantado no Microsoft Foundry.
+    provedor_ia: Literal["anthropic", "gemini", "azure"] = "anthropic"
 
     # Claude. Sem a chave, o serviço funciona só com o plano B por regras.
     anthropic_api_key: SecretStr | None = None
@@ -27,6 +35,21 @@ class Configuracao(BaseSettings):
     # Quanto o Gemini pensa antes de responder. Classificar texto curto pede pouco.
     # "padrao" deixa o modelo decidir (use se algum modelo recusar o nível).
     raciocinio_gemini: Literal["padrao", "low", "medium", "high"] = "low"
+
+    # Azure OpenAI no Microsoft Foundry. Não usa chave: vale o login do Microsoft Entra ID no
+    # computador (az login), e a conta precisa do papel "Cognitive Services OpenAI User" no
+    # recurso. O endereço é o do recurso (https://SEU-RECURSO.openai.azure.com); a implantação é
+    # o nome que o modelo ganhou no Foundry.
+    azure_openai_endpoint: str = ""
+    azure_openai_deployment: str = ""
+    # O modelo que roda na implantação (o nome dela pode ser qualquer um). Serve para achar o
+    # preço na tabela de app/precos.py. Vazio, o custo sai zero.
+    modelo_azure: str = ""
+    # Global é o mais barato; Data Zone e Regional custam 10% a mais.
+    tipo_implantacao_azure: Literal["global", "data_zone", "regional"] = "global"
+    # Quanto o modelo pensa antes de responder. Classificar texto curto pede pouco.
+    # "padrao" não manda o nível: use nos modelos sem raciocínio, como o gpt-4.1-mini.
+    raciocinio_azure: Literal["padrao", "none", "minimal", "low", "medium", "high"] = "low"
 
     # Busca na base de conhecimento do atendimento (docs/ATENDIMENTO.md).
     # Embeddings do Gemini pela chave do Google AI Studio. Sem ela, vale o Vertex AI

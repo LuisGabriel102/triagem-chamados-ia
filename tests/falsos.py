@@ -1,4 +1,4 @@
-"""Dublês dos testes. Nenhum teste chama a API real da Anthropic nem a do Google."""
+"""Dublês dos testes. Nenhum teste chama a API real da Anthropic, a do Google nem a do Azure."""
 
 import copy
 import hashlib
@@ -120,6 +120,58 @@ class ClienteGeminiFalso:
             usage_metadata=self._uso,
             model_version=self._modelo or kwargs["model"],
         )
+
+
+class ClienteAzureFalso:
+    """Imita o cliente da OpenAI apontado para o Azure: `cliente.chat.completions.create(...)`.
+
+    Devolve a triagem em JSON, como o modelo faz com o esquema estrito. Guarda o que recebeu.
+    Com várias entradas, cada chamada usa a próxima (a última se repete).
+    """
+
+    def __init__(
+        self,
+        *entradas: dict[str, Any],
+        erro: Exception | None = None,
+        texto: str | None = None,
+        recusa: str | None = None,
+        uso: Any = None,
+        motivo: str | None = "stop",
+        modelo: str = "gpt-6-luna-2026-09-22",
+        sem_escolhas: bool = False,
+    ) -> None:
+        self.chamadas: list[dict[str, Any]] = []
+        self.chat = SimpleNamespace(completions=self)
+        self._entradas = list(entradas) or [entrada_valida()]
+        self._erro = erro
+        self._texto = texto
+        self._recusa = recusa
+        # Contagem do Azure: o raciocínio (120) já vem somado nos 370 de saída.
+        self._uso = uso or SimpleNamespace(
+            prompt_tokens=1500,
+            completion_tokens=370,
+            prompt_tokens_details=SimpleNamespace(cached_tokens=0, cache_write_tokens=None),
+            completion_tokens_details=SimpleNamespace(reasoning_tokens=120),
+        )
+        self._motivo = motivo
+        self._modelo = modelo
+        self._sem_escolhas = sem_escolhas
+
+    def create(self, **kwargs: Any) -> SimpleNamespace:
+        self.chamadas.append(kwargs)
+        if self._erro is not None:
+            raise self._erro
+        entrada = self._entradas[min(len(self.chamadas), len(self._entradas)) - 1]
+        texto = self._texto
+        if texto is None and self._recusa is None:
+            texto = json.dumps(entrada, ensure_ascii=False)
+        mensagem = SimpleNamespace(role="assistant", content=texto, refusal=self._recusa)
+        escolhas = (
+            []
+            if self._sem_escolhas
+            else [SimpleNamespace(index=0, finish_reason=self._motivo, message=mensagem)]
+        )
+        return SimpleNamespace(choices=escolhas, usage=self._uso, model=self._modelo)
 
 
 class ClienteEmbeddingFalso:

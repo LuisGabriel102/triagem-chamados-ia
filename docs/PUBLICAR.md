@@ -48,7 +48,8 @@ Só os nomes. Os valores ficam no painel, nunca no Git.
 | `DEMO_LIMITE_POR_HORA`, `DEMO_LIMITE_POR_DIA` | Opcionais (padrão: 10 por pessoa por hora e 200 por dia). Valem para a triagem e para o atendimento, com contas separadas. |
 
 Não use `PROVEDOR_IA=gemini` no Render: o Gemini no Vertex AI precisa do login do Google Cloud,
-que não existe lá.
+que não existe lá. Nem `PROVEDOR_IA=azure`, pelo mesmo motivo: o Azure OpenAI usa o login do
+Entra ID (`az login`). Sem `PROVEDOR_IA`, vale o Claude, e a triagem no ar fica igual.
 
 Custo máximo por dia com os limites padrão: 200 atendimentos a cerca de US$ 0,001 e 200
 triagens a cerca de US$ 0,00025, ou seja, perto de US$ 0,25.

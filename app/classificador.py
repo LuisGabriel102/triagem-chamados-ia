@@ -4,8 +4,9 @@ A IA responde sempre pela ferramenta `registrar_triagem`, em modo estrito.
 Isso garante o formato da resposta: os mesmos campos, com valores da lista.
 O texto do cliente chega aqui já mascarado.
 
-O Gemini, do Google, mora em app/classificador_gemini.py. Os dois usam as mesmas regras
-do prompt e o mesmo formato de resposta.
+O Gemini, do Google, mora em app/classificador_gemini.py, e o Azure OpenAI, em
+app/classificador_azure.py. Os três usam as mesmas regras do prompt e o mesmo formato de
+resposta.
 """
 
 import logging
@@ -85,8 +86,8 @@ quando o chamado couber em duas categorias ou a prioridade for duvidosa. Use men
 0.5 quando faltar informação.
 """
 
-# Muda só a frase de como responder: o Claude usa a ferramenta; o Gemini devolve JSON
-# preso a um esquema. As regras são as mesmas, palavra por palavra.
+# Muda só a frase de como responder: o Claude usa a ferramenta; o Gemini e o Azure devolvem
+# JSON preso a um esquema. As regras são as mesmas, palavra por palavra.
 
 
 def montar_prompt_sistema(negocio: str = NEGOCIO_PADRAO) -> str:
@@ -99,8 +100,8 @@ def montar_prompt_sistema(negocio: str = NEGOCIO_PADRAO) -> str:
     )
 
 
-def montar_prompt_sistema_gemini(negocio: str = NEGOCIO_PADRAO) -> str:
-    """O mesmo prompt, com a frase de como responder trocada para o Gemini."""
+def montar_prompt_sistema_json(negocio: str = NEGOCIO_PADRAO) -> str:
+    """O mesmo prompt, com a frase de como responder trocada para JSON (Gemini e Azure)."""
     return (
         _INICIO_PROMPT
         + negocio.strip()
@@ -110,7 +111,8 @@ def montar_prompt_sistema_gemini(negocio: str = NEGOCIO_PADRAO) -> str:
 
 
 PROMPT_SISTEMA = montar_prompt_sistema()
-PROMPT_SISTEMA_GEMINI = montar_prompt_sistema_gemini()
+# O Gemini e o Azure recebem este, palavra por palavra.
+PROMPT_SISTEMA_GEMINI = montar_prompt_sistema_json()
 
 # Formato estrito: todos os campos obrigatórios e nenhum campo extra.
 # A justificativa vem primeiro para o modelo explicar antes de decidir.
@@ -190,7 +192,7 @@ class ErroClassificador(Exception):
 
 
 class Classificador(Protocol):
-    """O que o serviço espera de quem classifica, seja o Claude ou o Gemini."""
+    """O que o serviço espera de quem classifica, seja o Claude, o Gemini ou o Azure."""
 
     modelo: str
 
@@ -298,13 +300,17 @@ def criar_classificador(
 ) -> Classificador | None:
     """Monta o classificador do provedor escolhido. Sem credencial, devolve None.
 
-    `raciocinio` vale só para o Claude (o Gemini tem a configuração dele).
+    `raciocinio` vale só para o Claude (o Gemini e o Azure têm a configuração deles).
     """
+    # Importados aqui para evitar ciclo: os módulos do Gemini e do Azure usam as peças deste.
     if config.provedor_ia == "gemini":
-        # Importado aqui para evitar ciclo: o módulo do Gemini usa as peças deste.
         from app.classificador_gemini import criar_classificador_gemini
 
         return criar_classificador_gemini(config, negocio)
+    if config.provedor_ia == "azure":
+        from app.classificador_azure import criar_classificador_azure
+
+        return criar_classificador_azure(config, negocio)
     chave = config.anthropic_api_key.get_secret_value().strip() if config.anthropic_api_key else ""
     if not chave:
         return None
